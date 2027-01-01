@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Night Ledger</title>
+<meta name="claude:search" content="A solo journaling companion that plays like a Twine story. The reader opens their own .txt file of a vampire journaling RPG, and the page shows one prompt at a time, rolls the dice, tracks visits, and keeps a character sheet of memories, skills, resources, characters and marks. Deep red night scene with a waning and waxing moon.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gloock&family=Literata:opsz,wght@7..72,400;7..72,600&display=swap">
+<style>
+:root{--bg:#35101a;--deep:#220810;--bone:#f6e9dc;--soft:#dcbcb0;--acc:#ff9d7a;--warn:#f5c26b;--end:#c9595c;--line:#7a434a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;color-scheme:dark;background:var(--bg);color:var(--bone);font:17px/1.6 Literata,Georgia,'Times New Roman',serif;overflow-x:clip}
+h1,h2{font-family:Gloock,Georgia,serif;font-weight:400;line-height:1.08;margin:0}
+button,input,textarea,.pick{font:inherit;font-size:16px;color:inherit;border-radius:6px;min-height:44px}
+button,.pick{background:none;border:1px solid var(--soft);padding:8px 16px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;transition:background .15s,border-color .15s}
+button:hover,.pick:hover{background:var(--deep)}
+.main{background:var(--acc);color:#2a0a10;border-color:var(--acc);font-weight:600}.main:hover{background:#ffb79c}
+button:disabled{opacity:.45;cursor:default}
+button:disabled:hover{background:none}
+.main:disabled:hover{background:var(--acc)}
+input,textarea{background:var(--deep);border:1px solid var(--soft);padding:8px 10px}
+:focus-visible,.pick:focus-within{outline:3px solid var(--bone);outline-offset:3px}
+.wrap{max-width:760px;margin:auto;padding:0 20px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.soft{color:var(--soft)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Sky & Moon */
+#sky{display:block;width:100%;height:max(190px,19vw);background:var(--deep)}
+#moonshade{transition:transform .8s}
+
+/* Start screen */
+#start{padding-block:28px 60px}#start h1{font-size:clamp(34px,7vw,50px)}
+.pick{position:relative}.pick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+
+/* Play layout & Toolbar */
+#play{padding-block:20px 60px}
+#topbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.tabs{display:inline-flex;background:var(--deep);border-radius:8px;padding:3px;border:1px solid var(--line)}
+.tabs button{border:0;min-height:38px;padding:6px 14px;font-size:15px;border-radius:5px;color:var(--soft)}
+.tabs button.on{background:var(--acc);color:#2a0a10;font-weight:600}
+.tabs button:not(.on):hover{color:var(--bone);background:rgba(255,255,255,.06)}
+#focusbtn{min-height:38px;padding:6px 12px;font-size:14px}
+@media(min-width:1100px){#mobiletabs,#promptstrip{display:none!important}}
+@media(max-width:1099px){#focusbtn{display:none}}
+
+/* Focus mode (desktop) */
+#play.focus{max-width:760px}
+#play.focus #top{display:block}
+#play.focus #sheet{display:none}
+#play.focus #now{position:static}
+
+/* Mobile tab visibility */
+@media(max-width:1099px){
+  #play.tab-prompt #sheet{display:none}
+  #play.tab-sheet #now{display:none}
+  #play.tab-prompt #promptstrip{display:none}
+}
+
+/* Mobile sticky current-prompt strip on Sheet tab */
+#promptstrip{position:sticky;top:0;z-index:10;background:var(--deep);border:1px solid var(--line);border-left:3px solid var(--acc);border-radius:6px;padding:10px 12px;margin-bottom:16px;box-shadow:0 6px 16px rgba(0,0,0,.38)}
+.strip-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.strip-title{font-weight:600;font-size:15px;color:var(--acc)}
+#striptoggle{min-height:32px;padding:3px 10px;font-size:13px;border-color:var(--line);color:var(--soft)}
+#striptext{margin:0;font-size:15px;line-height:1.45;color:var(--bone);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#promptstrip.open #striptext{display:block;-webkit-line-clamp:unset;overflow:visible}
+
+/* Prompt column */
+#where{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:baseline}
+#where h1{font-size:clamp(34px,7vw,48px)}
+#text{font-size:clamp(20px,3.4vw,25px);line-height:1.55;margin:18px 0 24px;min-height:6em}
+.plink{display:inline;min-height:0;padding:1px 7px;margin:0 2px;font-size:.9em;border:1px solid var(--acc);color:var(--acc);border-radius:4px;vertical-align:baseline}
+.plink:hover{background:var(--acc);color:#2a0a10}
+
+/* Dice readout & side rollers */
+#how{min-height:1.6em;margin:12px 0;font-size:16px}
+.rollbox{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;background:var(--deep);border:1px solid var(--line);border-radius:6px;padding:6px 12px;animation:pop .22s ease-out}
+.die{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 6px;border-radius:4px;background:#481825;border:1px solid var(--soft);font-weight:600;font-size:15px;color:var(--bone)}
+.die.res{background:var(--acc);color:#2a0a10;border-color:var(--acc)}
+.endwarn{margin:10px 0;padding:10px 14px;background:rgba(245,194,107,.12);border-left:3px solid var(--warn);border-radius:4px;color:var(--bone);font-size:15px}
+.sideroll{min-height:36px;padding:4px 10px;font-size:14px;border-color:var(--line);color:var(--soft)}
+.sideroll:hover{color:var(--bone);border-color:var(--soft)}
+#sideres{font-size:14px;color:var(--acc);font-weight:600}
+@keyframes pop{from{opacity:.3;transform:translateY(-3px)}to{opacity:1;transform:none}}
+
+/* Contextual chips */
+#named{margin-bottom:14px;gap:8px}
+#named button{min-height:36px;padding:5px 11px;font-size:14px;border-radius:18px}
+#named button.chip-jump{border-color:var(--acc);color:var(--acc)}
+#named button.chip-jump:hover{background:var(--acc);color:#2a0a10}
+#named button.chip-act{border-style:dashed;color:var(--soft)}
+#named button.chip-act:hover{color:var(--bone);border-style:solid}
+
+/* Interactive Road Map */
+#road{display:grid;grid-template-columns:repeat(40,1fr);gap:4px 3px;margin:24px 0 6px}
+@media(max-width:520px){#road{grid-template-columns:repeat(20,1fr)}#road button{height:22px}}
+#road button{min-height:0;height:18px;padding:0;border:0;border-radius:2px;background:var(--deep);display:block;width:100%}
+#road button:hover{outline:2px solid var(--soft);outline-offset:1px;z-index:1}
+#road .v1{background:#8b4a48}#road .v2{background:#bf7767}#road .v3{background:var(--soft)}
+#road .end{box-shadow:inset 0 -3px 0 var(--end)}
+#road .alt{box-shadow:inset 0 2px 0 var(--warn)}
+#road .end.alt{box-shadow:inset 0 -3px 0 var(--end),inset 0 2px 0 var(--warn)}
+#road .now{background:var(--acc)!important;outline:2px solid var(--bone);outline-offset:1px;z-index:2}
+#road .pick-sq{outline:2px solid var(--warn)!important;outline-offset:1px;z-index:3}
+#roadask{margin:10px 0 6px;padding:10px 12px;background:var(--deep);border:1px solid var(--line);border-radius:6px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:15px}
+#roadask button{min-height:36px;padding:5px 12px;font-size:14px}
+#roadcap{font-size:14px;margin-top:4px}
+
+/* Details & forms */
+details{border-top:1px solid var(--line);padding:6px 0}summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
+summary::after{content:"+";margin-left:auto;font-size:22px}details[open] summary::after{content:"–"}
+details li{margin:6px 0}textarea{width:100%;height:90px}select{font:inherit;font-size:16px;color:inherit;background:var(--bg);border:1px solid var(--soft);border-radius:6px;min-height:44px;padding:8px 10px;max-width:100%}
+.num{width:5em}#log{padding-left:0;list-style:none}#log li{border-bottom:1px solid #56252f;padding:8px 0}
+#ask{margin:14px 0;padding:14px;background:var(--deep);border-radius:6px}
+
+/* Guided setup checklist */
+#setup .steps{list-style:none;padding:0;margin:8px 0}
+#setup .steps li{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-bottom:1px solid rgba(122,67,74,.4)}
+#setup .steps li:last-child{border-bottom:0}
+#setup .chk{flex:none;width:22px;height:22px;border-radius:50%;border:1px solid var(--soft);display:inline-flex;align-items:center;justify-content:center;font-size:13px;margin-top:2px;color:var(--soft)}
+#setup .steps li.done .chk{background:var(--acc);border-color:var(--acc);color:#2a0a10;font-weight:600}
+#setup .steps li.done span{opacity:.72;text-decoration:line-through}
+
+/* Character Sheet */
+#sheet{border-top:1px solid var(--line);padding:20px 0 26px}#sheet h2{font-size:30px}#sheet h3{font-size:18px;margin:0}
+.head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;margin:24px 0 8px}
+.card{background:var(--deep);border-radius:6px;padding:12px;margin:0 0 10px;border:1px solid transparent;transition:border-color .2s}
+.card.full{border-color:rgba(245,194,107,.45)}
+.card-top{display:flex;gap:8px;align-items:center}
+.card input,.card textarea{background:var(--bg);width:100%}
+.card textarea{height:auto;min-height:76px;margin-top:8px;resize:vertical;display:block}.card .row{margin-top:8px}
+.print-val{display:none}
+.badge{font-size:12px;padding:2px 7px;border-radius:10px;background:#481825;color:var(--soft);white-space:nowrap;border:1px solid var(--line)}
+.badge.warn{background:rgba(245,194,107,.16);color:var(--warn);border-color:var(--warn)}
+.badge.diary-tag{background:rgba(255,157,122,.15);color:var(--acc);border-color:var(--acc)}
+.it{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px}.it input[type=text]{flex:1;min-width:140px}.it button,.card button,.head button{padding:6px 10px;font-size:15px}
+.it input[type=checkbox]{width:26px;min-height:26px;flex:none;accent-color:var(--acc)}
+.it.diary-link{background:rgba(255,157,122,.07);padding:6px 8px;border-radius:6px;border:1px dashed var(--line)}
+.it.diary-link .dtitle{flex:1;min-width:120px;font-size:15px}
+.lost input,.lost textarea,.lost .print-val{text-decoration:line-through;color:var(--soft);opacity:.75}
+.pulse{animation:flash .9s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 3px var(--acc)}100%{box-shadow:0 0 0 0 transparent}}
+.idea{border:0;padding:0;margin-bottom:8px}.idea summary{font-weight:400;color:var(--soft)}.idea p{margin:0 0 10px}
+.lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 28px}
+.add{display:flex;gap:8px;margin-bottom:8px}.add input{flex:1}
+@media(min-width:1100px){#play{max-width:1240px}#top{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);column-gap:56px;align-items:start}#sheet{border:0;padding-top:0}}
+@media(min-width:1100px) and (min-height:640px){#now{position:sticky;top:20px}}
+
+@media(max-width:1099px){#sheet input,#sheet textarea,#sheet button,#sheet summary,#sheet h2,#sheet h3,#mems,#lists>div{scroll-margin-top:120px}}
+
+#about p{margin:0;padding:14px 0 36px;border-top:1px solid var(--line);font-size:14px}
+
+/* Print styles for Chronicle export */
+@media print{
+  body{color-scheme:light!important;background:#fff!important;color:#111!important;font-size:12pt}
+  #sky,#topbar,#recmsg,#storewarn,#about,#smsg,#start,#named,#road,#roadask,#roadcap,#promptstrip,button,.add,.idea,#ask,details:not(#printlog):not(#lostbox){display:none!important}
+  #play,#play.focus,#sheet,#now{display:block!important;max-width:100%!important;position:static!important;border:0!important;padding:0!important}
+  .endwarn{background:#f5f5f5!important;color:#111!important;border:1px solid #bbb!important;border-left:4px solid #555!important}
+  .rollbox{background:#f7f7f7!important;color:#111!important;border:1px solid #bbb!important}
+  .die{background:#fff!important;color:#111!important;border:1px solid #888!important}
+  .die.res{background:#e6e6e6!important;color:#111!important;border-color:#555!important}
+  .card{background:#f7f7f7!important;color:#111!important;border:1px solid #ccc!important;break-inside:avoid}
+  .card input,.card textarea,input,textarea{background:#fff!important;color:#111!important;border:1px solid #ccc!important}
+  .card textarea{display:none!important}
+  .print-val{display:block!important;white-space:pre-wrap;word-break:break-word;background:#fff!important;color:#111!important;border:1px solid #ccc!important;border-radius:4px;padding:6px 8px;margin-top:6px;font-size:11pt;line-height:1.45}
+  .it.diary-link{background:#f7f7f7!important;border-color:#ccc!important}
+  .lost input,.lost textarea,.lost .print-val{color:#555!important}
+  .soft,.badge{color:#444!important;border-color:#999!important;background:#eee!important}
+}
+</style></head><body>
+
+<svg id="sky" viewBox="0 0 1000 190" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs><clipPath id="disc"><circle cx="500" cy="80" r="50"/></clipPath></defs>
+<g fill="#f6e9dc" opacity=".7"><circle cx="330" cy="50" r="1.6"/><circle cx="395" cy="105" r="1.2"/><circle cx="610" cy="34" r="1.7"/><circle cx="680" cy="92" r="1.2"/><circle cx="210" cy="78" r="1.4"/><circle cx="800" cy="50" r="1.5"/><circle cx="90" cy="38" r="1.2"/><circle cx="910" cy="86" r="1.4"/></g>
+<circle cx="500" cy="80" r="50" fill="#f6e9dc"/><g clip-path="url(#disc)"><circle cx="484" cy="68" r="9" fill="#dcbcb0"/><circle cx="516" cy="96" r="13" fill="#dcbcb0"/><circle id="moonshade" cx="500" cy="80" r="52" fill="#220810"/></g>
+<path fill="#35101a" d="M0 190V150l40-22 40 22v-14h30v-20l14-26 14 26v34h60l30-18 30 18h50v-24h16v24h70l34-20 34 20h90v-12l24-20 24 20v12h80v-40l18-36 18 36v40h70l34-22 34 22h60v-18h18v18h48l40-24 40 24v40z"/>
+</svg>
+
+<main class="wrap" id="start">
+<h1>Night Ledger</h1>
+<p>One prompt at a time on screen, so your hands stay on your journal. Open your own <i>Thousand Year Old Vampire</i> .txt file, and the page loads the main prompts and Appendix One alternates completely offline.</p>
+<div class="row"><label class="pick main">Choose the .txt book file<input type="file" id="book" accept=".txt,text/plain"></label></div>
+<p id="msg" role="status" class="soft">The file is read in this browser and isn't uploaded. You only need to do this once per browser.</p>
+</main>
+
+<main class="wrap tab-prompt" id="play" hidden>
+<div id="recmsg" class="endwarn" role="status" hidden><span id="rectext"></span> <button type="button" id="recok" class="sideroll">OK</button></div>
+<div id="storewarn" class="endwarn" role="status" hidden>This browser is not keeping data. Copy your save code before you close the page.</div>
+<div id="topbar">
+  <div class="tabs" id="mobiletabs" role="tablist" aria-label="View">
+    <button type="button" id="tab-p" role="tab" aria-selected="true" class="on">Prompt</button>
+    <button type="button" id="tab-s" role="tab" aria-selected="false">Sheet</button>
+  </div>
+  <div class="row" style="margin-left:auto">
+    <button type="button" id="focusbtn" aria-pressed="false">Focus mode</button>
+  </div>
+</div>
+
+<div id="top">
+<div id="now">
+<div id="where"><h1 id="pn"></h1><span class="soft" id="visit"></span></div>
+<div id="text" aria-live="polite"></div>
+<div class="row">
+  <button class="main" id="roll" type="button">Roll and move on</button>
+  <button id="undo" type="button">Undo</button>
+  <button class="sideroll" id="rd10" type="button" title="Roll a single d10 without moving">d10</button>
+  <button class="sideroll" id="rd6" type="button" title="Roll a single d6 without moving">d6</button>
+  <span id="sideres" role="status" aria-live="polite"></span>
+</div>
+<div id="how" class="soft" role="status"></div>
+<div id="endwarn" class="endwarn" hidden></div>
+<div id="named" class="row"></div>
+<div id="road" role="navigation" aria-label="Prompt map (1 to 80)"></div>
+<div id="roadask" hidden>
+  <span id="roadask-txt"></span>
+  <button type="button" class="main" id="roadask-go">Jump</button>
+  <button type="button" id="roadask-no">Cancel</button>
+</div>
+<p class="soft" id="roadcap"></p>
+</div>
+
+<section id="sheet" aria-label="Character sheet">
+<div id="promptstrip">
+  <div class="strip-head">
+    <span class="strip-title" id="striptitle"></span>
+    <button type="button" id="striptoggle" aria-expanded="false">Expand</button>
+  </div>
+  <p id="striptext"></p>
+</div>
+<div class="head" style="margin-top:0"><h2>Character sheet</h2><button id="sundo" type="button">Undo sheet change</button></div>
+<p class="soft" id="smsg" role="status">Type over anything to edit it. Empty a line to remove it.</p>
+<div class="head"><h3 id="mcount"></h3><div class="row"><button id="slotless" type="button" aria-label="Remove a memory slot">− slot</button><button id="slotmore" type="button" aria-label="Add a memory slot">+ slot</button></div></div>
+<p id="mwarn" class="soft" hidden style="margin:0 0 10px;color:var(--warn);font-size:15px"></p>
+<div id="mems"></div><button id="newmem" type="button">Start a new Memory</button>
+<div class="head"><h3 id="dcount">Diary</h3></div><div id="diary"></div>
+<div class="lists" id="lists"></div>
+<details id="lostbox"><summary>Forgotten Memories</summary><div id="lostmems"></div></details>
+</section>
+</div>
+
+<details id="setup"><summary>Before the first prompt</summary>
+<ol class="steps" id="setupsteps">
+  <li data-step="0"><i class="chk" aria-hidden="true">1</i><span>Fill these in on the character sheet as you go. Write who you were in life, in one sentence. That opens your first Memory.</span></li>
+  <li data-step="1"><i class="chk" aria-hidden="true">2</i><span>List three or more mortals you know, three Skills and three Resources.</span></li>
+  <li data-step="2"><i class="chk" aria-hidden="true">3</i><span>Write three more Experiences, each in its own Memory and each linking two of those traits.</span></li>
+  <li data-step="3"><i class="chk" aria-hidden="true">4</i><span>Name the immortal who changed you, give yourself a Mark, and write how it happened. That fills your fifth Memory.</span></li>
+</ol>
+<div class="row" style="margin-bottom:8px"><button type="button" id="setuphide" style="min-height:36px;font-size:14px">Hide checklist</button></div>
+</details>
+
+<details><summary>What a prompt asks, and where to do it</summary><ul>
+<li><b>Create an Experience:</b> add it to a Memory that fits its theme, or start a new Memory.</li>
+<li><b>Check a Skill:</b> tick its box. Each Skill can be checked once.</li>
+<li><b>Lose a Skill or Resource, or kill a Character:</b> press Strike. It stays readable, since lost things can return.</li>
+<li><b>Lose stationary Resources:</b> strike the ones marked Fixed, meaning they can't travel with you.</li>
+<li><b>Turn a mortal into an immortal:</b> press Mortal and it switches.</li>
+<li><b>A century passes:</b> use Strike all mortals. Mortals also die of old age every four or five prompts.</li>
+<li><b>Gain or lose a Memory slot:</b> use + slot or − slot.</li>
+<li><b>Forget a Memory:</b> press Forget. To save it instead, move it to the Diary.</li>
+<li><b>Change words in a Memory:</b> edit the text directly.</li></ul></details>
+
+<details><summary>Rules to keep in mind</summary><ul>
+<li>Each prompt normally adds one Experience, a single sentence, to a Memory.</li>
+<li>You hold five Memories of up to three Experiences. When full, strike one out or move it into a Diary.</li>
+<li>One Diary at a time, up to four Memories. It counts as a Resource, and what's in it can't grow.</li>
+<li>No Skill left to check? Lose a Resource. No Resource left to lose? Check a Skill. Can't do either? Your story ends.</li>
+<li>Some alternates change how you roll or send you to a page. Use the dice and prompt boxes below to follow them.</li>
+<li>Movement is d10 minus d6. Landing on a used-up prompt slides you to the next one.</li></ul></details>
+
+<details><summary>Use my own dice, or go to a prompt</summary>
+<form id="own" class="row"><label>d10 <input class="num" id="d10" type="number" min="1" max="10" required></label><label>d6 <input class="num" id="d6" type="number" min="1" max="6" required></label><button>Move</button></form>
+<form id="jump" class="row" style="margin:12px 0"><label>Prompt <input class="num" id="to" type="number" min="1" max="80" required></label><button>Go there</button></form>
+<p class="soft">Use the second one when a prompt sends you somewhere itself, or tap any square on the prompt map above.</p></details>
+
+<details id="printlog"><summary>Path so far</summary><ol id="log"></ol></details>
+
+<details><summary>Export, save code and new game</summary>
+<p>Export your vampire's chronicle and sheet, or keep a save backup to move to another device.</p>
+<div class="row" style="margin-bottom:14px">
+  <button type="button" id="expmd">Export Chronicle (.md)</button>
+  <button type="button" id="printbtn">Print / Save PDF</button>
+  <button type="button" id="dljson">Download save (.json)</button>
+  <label class="pick" style="font-size:15px">Load save (.json)<input type="file" id="upjson" accept=".json,application/json"></label>
+</div>
+<textarea id="code" aria-label="Save code" spellcheck="false"></textarea>
+<div class="row"><button type="button" id="copy">Copy code</button><button type="button" id="restore">Load the code above</button><button type="button" id="new">New game</button><button type="button" id="reload">Read the book again</button></div>
+<div id="ask" hidden><p style="margin-top:0">Start over? The path so far and the character sheet will be cleared.</p>
+<p><label for="many">Alternate prompts</label><br><select id="many"><option value="0">None, play the book as written</option><option value="10">A few (10 of 80)</option><option value="25">Some (25 of 80)</option><option value="40">Many (40 of 80)</option></select></p>
+<p class="soft" id="altnote"></p><div class="row"><button type="button" class="main" id="yes">Start over</button><button type="button" id="no">Keep playing</button></div></div>
+<p id="cmsg" role="status" class="soft"></p></details>
+</main>
+
+<footer class="wrap soft" id="about"><p>Designed for the .txt version of <i>Thousand Year Old Vampire</i>.<br>Night Ledger is released under a CC BY-NC 4.0 license by André Soares · 2026 · v5.4</p></footer>
+
+<script>{
+const $=i=>document.getElementById(i);
+const stored=k=>{let t=null;try{t=localStorage.getItem(k);return t===null?null:JSON.parse(t)}catch{return t}};   // like get, but hands back unreadable text instead of hiding it
+const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));$('storewarn').hidden=true;return true}catch{$('storewarn').hidden=false;return false}};
+let prompts=get('nl-prompts'),path=[],alts=get('nl-alts')||[],mix=get('nl-mix')||{};
+if(!Array.isArray(prompts)||prompts.length!==80||!prompts.every(e=>Array.isArray(e)&&e.length&&e.every(s=>typeof s==='string')))prompts=null;
+if(!Array.isArray(alts))alts=[];
+const deckFor=(p,mx)=>p in mx?alts[mx[p]]?.e||['This is an alternate prompt. Read your .txt again to see it.']:prompts?.[p-1];
+const deck=p=>deckFor(p,mix);
+
+/* ---------- reading the .txt book ---------- */
+async function textOf(file){const buf=await file.arrayBuffer();try{return new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch{return new TextDecoder('windows-1252').decode(buf)}}
+const tidy=s=>(s||'').replace(/\[[a-z]\]/g,'').replace(/\s+/g,' ').trim();
+function readAlts(t){
+  const out=[];let on=false,num=null,entry=null;
+  for(const raw of t.split(/\r\n|\n|\r/)){
+    const l=raw.trim();
+    if(/^Appendix One$/i.test(l)){on=true;continue}
+    if(!on)continue;
+    if(/^Appendix Two$/i.test(l))break;
+    const m=/^(\d{1,3})([a-z])?\.?$/.exec(l);
+    if(m){if(!m[2]||m[1]!==num){out.push({n:+m[1],e:[]});num=m[2]?m[1]:null}out.at(-1).e.push('');entry=out.at(-1).e;continue}
+    if(!entry)continue;
+    if(!l){if(entry.at(-1))entry=null;continue}
+    entry[entry.length-1]+=' '+l}
+  return out.map(a=>({n:a.n,e:a.e.map(tidy).filter(Boolean)})).filter(a=>a.e.length)}
+async function readTxt(file){
+  const t=await textOf(file),more=readAlts(t);
+  const list=Array.from({length:80},()=>[]);let at=null,n=0;
+  for(const raw of t.split(/\r\n|\n|\r/)){
+    const l=raw.trim(),m=/^(\d{1,2})([a-c])\.?(?:\s+(.*))?$/.exec(l);
+    if(m&&+m[1]>=1&&+m[1]<=80&&(+m[1]===n||+m[1]===n+1)){n=+m[1];at=[n-1,'abc'.indexOf(m[2])];list[at[0]][at[1]]=m[3]||'';continue}
+    if(!at)continue;
+    if(/^_{5,}$/.test(l)||/^Appendix\b/i.test(l)){if(n>=80)break;continue}
+    if(l)list[at[0]][at[1]]+=' '+l}
+  const out=list.map(e=>Array.from(e,tidy)),bad=out.flatMap((e,i)=>e.length&&e.every(Boolean)?[]:[i+1]);
+  if(bad.length)throw Error(bad.length>70?'This text file does not have the prompts laid out as expected. Labels such as 1a, 1b and 1c should each start a line.':'Some prompts could not be read: '+bad.join(', ')+'.');
+  if(more.length){alts=more;put('nl-alts',alts)}
+  return out}
+$('book').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+  $('book').disabled=true;$('msg').textContent='Reading the book file…';
+  try{prompts=await readTxt(f);put('nl-prompts',prompts);recover(path.length?path:stored('nl-path'));save();draw();show()}
+  catch(x){$('msg').textContent=x.message||'That file could not be read.'}
+  $('book').disabled=false;e.target.value=''};
+
+/* ---------- view mode (focus & mobile tabs) ---------- */
+function setTab(which){
+  const isP=which==='prompt';
+  $('play').classList.toggle('tab-prompt',isP);
+  $('play').classList.toggle('tab-sheet',!isP);
+  $('tab-p').classList.toggle('on',isP);$('tab-p').setAttribute('aria-selected',isP);
+  $('tab-s').classList.toggle('on',!isP);$('tab-s').setAttribute('aria-selected',!isP);
+}
+$('tab-p').onclick=()=>setTab('prompt');
+$('tab-s').onclick=()=>setTab('sheet');
+$('focusbtn').onclick=()=>{
+  const on=$('play').classList.toggle('focus');
+  $('focusbtn').setAttribute('aria-pressed',on);
+  $('focusbtn').textContent=on?'Show sheet':'Focus mode';
+};
+$('striptoggle').onclick=()=>{
+  const open=$('promptstrip').classList.toggle('open');
+  $('striptoggle').setAttribute('aria-expanded',open);
+  $('striptoggle').textContent=open?'Collapse':'Expand';
+};
+function jumpToSheet(elId){
+  if($('play').classList.contains('focus'))$('focusbtn').click();
+  setTab('sheet');
+  setTimeout(()=>{
+    const target=$(elId);
+    if(target){target.scrollIntoView({behavior:'smooth',block:target.tagName==='DIV'?'start':'center'});target.classList.remove('pulse');void target.offsetWidth;target.classList.add('pulse');if(target.tagName==='INPUT'||target.tagName==='TEXTAREA'||target.tagName==='BUTTON')target.focus()}
+  },40);
+}
+
+/* ---------- defer empty-line removal until pointer click finishes ---------- */
+let pressing=false,pendingClean=[];
+function captureFocus(){
+  const ae=document.activeElement;
+  if(!ae||ae===document.body)return null;
+  const sel=(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA')&&typeof ae.selectionStart==='number'?[ae.selectionStart,ae.selectionEnd]:null;
+  if(ae._ref)return{ref:{...ae._ref},sel};
+  if(ae.id)return{id:ae.id,sel};
+  return null;
+}
+function restoreFocus(snap){
+  if(!snap)return;
+  let target=null;
+  if(snap.ref){
+    const r=snap.ref;
+    for(const node of document.querySelectorAll('#sheet input,#sheet textarea')){
+      if(node._ref&&node._ref.obj===r.obj&&node._ref.key===r.key){target=node;break}
+    }
+  }else if(snap.id){target=$(snap.id)}
+  if(target){
+    target.focus({preventScroll:true});
+    if(snap.sel&&typeof target.setSelectionRange==='function'){
+      try{target.setSelectionRange(snap.sel[0],snap.sel[1])}catch{}
+    }
+  }
+}
+function flushClean(){
+  if(!pendingClean.length)return;
+  const snap=captureFocus();
+  const q=pendingClean.splice(0);
+  let changed=false;
+  q.forEach(fn=>{if(fn(snap))changed=true});
+  if(changed){keep();draw();restoreFocus(snap)}
+}
+document.addEventListener('pointerdown',()=>{pressing=true},true);
+const endPress=()=>{pressing=false;if(pendingClean.length)setTimeout(flushClean,0)};
+document.addEventListener('pointerup',endPress,true);
+document.addEventListener('pointercancel',endPress,true);
+function deferRemove(fn){
+  if(pressing)pendingClean.push(fn);
+  else setTimeout(()=>{
+    const snap=captureFocus();
+    if(fn(snap)){keep();draw();restoreFocus(snap)}
+  },0);
+}
+
+/* ---------- character sheet ---------- */
+const blank=()=>({slots:5,diary:null,m:[],skills:[],res:[],chars:[],marks:[]});
+const good=o=>!!(o&&Number.isInteger(o.slots)&&o.slots>=0&&(o.diary===null||(typeof o.diary==='object'&&typeof o.diary.t==='string'))&&['m','skills','res','chars','marks'].every(k=>Array.isArray(o[k]))&&o.m.every(m=>m&&typeof m.t==='string'&&Array.isArray(m.x)&&m.x.every(x=>typeof x==='string'))&&['skills','res','chars','marks'].every(k=>o[k].every(x=>x&&typeof x.t==='string')));
+let sheet=get('nl-sheet');if(!good(sheet))sheet=blank();
+const back=[],HINT=$('smsg').textContent;
+const pushBack=snap=>{back.push(snap);if(back.length>50)back.shift();$('sundo').disabled=false};
+const el=(tag,o={},...kids)=>{const e=document.createElement(tag);for(const k in o)k==='aria'?e.setAttribute('aria-label',o[k]):e[k]=o[k];e.append(...kids);return e};
+const keep=()=>{put('nl-sheet',sheet);code();updateSetup()};
+function act(fn,msg){const at=document.activeElement?.id;pushBack(JSON.stringify(sheet));fn();keep();draw();$('smsg').textContent=msg||HINT;if(at)$(at)?.focus()}
+const btn=(id,text,fn,aria,cls)=>el('button',{id,type:'button',textContent:text,onclick:fn,...(aria&&{aria}),...(cls&&{className:cls})});
+function field(tag,id,o,key,aria,after,onInputExtra){let was;const node=el(tag,{id,...(tag==='input'&&{type:'text'}),value:o[key],aria,onfocus(){was=JSON.stringify(sheet)},oninput(e){o[key]=e.target.value;onInputExtra?.(e.target.value);keep()},
+  onchange(){if(was){pushBack(was);was=JSON.stringify(sheet)}after?.()}});node._ref={obj:o,key};return node}
+const LISTS=[['skills','Skills','New Skill'],['res','Resources','New Resource'],['chars','Characters','Name and who they are'],['marks','Marks','New Mark']];
+
+function loseDiary(){
+  act(()=>{
+    sheet.m.forEach(m=>{if(m.d&&!m.l)m.l=1});
+    sheet.res.push({t:'Diary: '+sheet.diary.t,l:1});
+    sheet.diary=null;
+  },'The Diary and the Memories in it are lost.');
+}
+
+function memCard(m,i){
+  const full=!m.l&&!m.d&&m.x.length>=3;
+  const c=el('div',{className:'card'+(m.l?' lost':'')+(full?' full':'')}),n=m.t||'Memory '+(i+1);
+  const top=el('div',{className:'card-top'});
+  const inp=field('input',`m${i}t`,m,'t','Theme of Memory '+(i+1));
+  inp.placeholder='Theme of this Memory';
+  top.append(inp,el('span',{className:'badge'+(full?' warn':''),textContent:`${m.x.length}/3`+(full?' · Full':'')}));
+  c.append(top);
+  m.x.forEach((val,j)=>{
+    const pv=el('div',{className:'print-val',textContent:val});
+    const ta=field('textarea',`m${i}x${j}`,m.x,j,`Experience ${j+1} in ${n}`,()=>{
+      if(!m.x[j]?.trim()&&m.x.length>1){deferRemove(snap=>{
+        if(m.x.length>1&&m.x[j]!==undefined&&!m.x[j].trim()){
+          m.x.splice(j,1);
+          if(snap?.ref&&snap.ref.obj===m.x&&snap.ref.key>j)snap.ref.key--;
+          return true;
+        }
+        return false;
+      })}
+    },v=>{pv.textContent=v});
+    c.append(ta,pv);
+  });
+  const r=el('div',{className:'row'});
+  if(m.l)r.append(btn(`m${i}b`,'Remember again',()=>{if(!m.d&&active().length>=sheet.slots)return say('Every Memory slot is full. Free one first.');act(()=>{m.l=0;m.d=0})}));
+  else{if(!m.d){if(m.x.length<3)r.append(btn(`m${i}a`,'Add Experience',()=>{act(()=>m.x.push(''));$(`m${i}x${m.x.length-1}`)?.focus()}));
+      r.append(btn(`m${i}d`,'Move to Diary',()=>{if(!sheet.diary)return say('Create a Diary first, below the Memories.');if(inDiary().length>=4)return say('The Diary is full. It holds four Memories.');act(()=>m.d=1,'Moved to the Diary. It can no longer gain Experiences.')}))}
+    r.append(btn(`m${i}f`,'Forget',()=>act(()=>m.l=1,'Moved to Forgotten Memories.')))}
+  c.append(r);return c}
+
+// Parse named gifts from prompt text, preserving stationary flag when mentioned
+function gifts(t){
+  const out=[],end='(?= (?:or|and|along|to|in|with) [a-z]|[.?!,;]|$)';
+  const add=(k,n,s=0)=>{n=n.replace(/ stationary$/,'').trim();if(n&&!/[[(<]/.test(n)&&!/^(Skill|Resource|Character|Memory|Mark|Diary)s?\b/.test(n)&&!out.some(o=>o.k===k&&o.n===n))out.push({k,n,s})};
+  const each=(re,fn)=>{for(const m of t.matchAll(new RegExp(re,'g')))fn(m)};
+  each('(?:[Tt]ake|[Gg]ain|[Cc]reate) the [Ss]kill,? ([A-Z][^.?!,;]*?)'+end,m=>add('skills',m[1]));
+  each('[Cc]hoose one Skill: ([^.?!;]*?)(?= along |[.?!;]|$)',m=>m[1].split(/,\s*(?:or )?| or /).forEach(n=>add('skills',n)));
+  each('(?:[Tt]ake|[Gg]ain|[Cc]reate) (?:a|the)( stationary)? Resource,? ([A-Z][^.?!,;]*?)'+end,m=>add('res',m[2],m[1]?1:0));
+  each('[Cc]reate an? ([A-Z][^.?!,;]*?) Resource\\b',m=>add('res',m[1],0));
+  each('(?:[Tt]ake|[Gg]ain) the Mark ([A-Z][^.?!,;]*?)'+end,m=>add('marks',m[1]));
+  each('Resources except an? ([A-Z][^.?!,;]*?)'+end,m=>add('res',m[1],0));
+  return out}
+
+// Parse prompt jumps from text
+function promptJumps(t){
+  const out=[],re=/(?:go|move|skip|turn|proceed|jump|return|advance)\s+to\s+Prompt\s+(\d{1,2})\b/gi;
+  for(const m of t.matchAll(re)){const n=+m[1];if(n>=1&&n<=80&&!out.includes(n))out.push(n)}
+  return out}
+
+function named(){
+  const c=cur(),t=prompts&&c&&c.p<=80&&deck(c.p)[c.e]||'';
+  if(!c){$('named').replaceChildren();return}
+  const chips=[];
+  // 1. Prompt jump chips
+  const hardOver=over80()||(says()&&!(c.p in mix));
+  if(!hardOver){
+    promptJumps(t).forEach((p,i)=>{
+      chips.push(btn('jmp'+i,`Jump to Prompt ${p} →`,()=>land(p,{}),`Jump directly to Prompt ${p}`,'chip-jump'));
+    });
+  }
+  // 2. Named gifts
+  const g=gifts(t);
+  g.forEach(({k,n,s},i)=>{
+    const has=sheet[k].some(o=>!o.l&&o.t.toLowerCase()===n.toLowerCase()),where={res:'Resources',skills:'Skills',marks:'Marks'}[k];
+    const b=btn('gift'+i,has?`${n} is on your sheet`:`+ Add ${n}${s?' (Fixed)':''} to ${where}`,()=>act(()=>sheet[k].push({t:n,...(s&&{s:1})})),'','');
+    b.disabled=has;chips.push(b);
+  });
+  // 3. Contextual rule action chips
+  if(/lose (?:any|all) stationary Resources/i.test(t)&&sheet.res.some(o=>!o.l&&o.s)){
+    chips.push(btn('act-stat','Strike all Fixed Resources',()=>act(()=>sheet.res.forEach(o=>{if(o.s)o.l=1}),'All stationary (Fixed) Resources struck.'),'','chip-act'));
+  }
+  if(/(?:a century passes|centuries pass|strike\s*out (?:all|any) mortal|all mortals)/i.test(t)&&sheet.chars.some(o=>!o.l&&!o.i)){
+    chips.push(btn('act-mort','Strike all mortals',()=>act(()=>sheet.chars.forEach(o=>{if(!o.i)o.l=1}),'All mortal Characters struck.'),'','chip-act'));
+  }
+  if(/\bcheck (?:(?:a|an|one|two|three|any|\d+)\s+)?(?:[a-z-]+\s+){0,2}Skills?\b/i.test(t)){
+    chips.push(btn('act-chk','Check a Skill ↓',()=>jumpToSheet('sec-skills'),'','chip-act'));
+  }
+  if(/(?:lose|destroy|give up|giving up) (?:a|an|one|two|three|any) (?:stationary )?Resources?\b/i.test(t)&&!/lose (?:any|all) stationary Resources/i.test(t)){
+    chips.push(btn('act-lres','Strike a Resource ↓',()=>jumpToSheet('sec-res'),'','chip-act'));
+  }
+  if(/\blose (?:a|an|one|two|three|any|your)\s+(?:(?:checked|unchecked|or|anti-social|violent|existing|old|new)\s+)*Skills?\b/i.test(t)){
+    chips.push(btn('act-lsk','Strike a Skill ↓',()=>jumpToSheet('sec-skills'),'','chip-act'));
+  }
+  if(/(?:create|make) (?:a|an|two|three)[^.?!;]{0,30}\b(?:Character|mortal|immortal)\b/i.test(t)){
+    chips.push(btn('act-chr','+ Add Character ↓',()=>jumpToSheet('add-chars'),'','chip-act'));
+  }
+  if(/(?:take|gain|create) (?:a|an)[^.?!;]{0,20}\bMark\b/i.test(t)&&!g.some(x=>x.k==='marks')){
+    chips.push(btn('act-mrk','+ Add Mark ↓',()=>jumpToSheet('add-marks'),'','chip-act'));
+  }
+  if(/(?:create|gain|learn|take) (?:a|an|one)[^.?!;]{0,25}\bSkill\b/i.test(t)&&!g.some(x=>x.k==='skills')){
+    chips.push(btn('act-sk','+ Add Skill ↓',()=>jumpToSheet('add-skills'),'','chip-act'));
+  }
+  if(/(?:create|gain|take|record) (?:a|an|one|this)[^.?!;]{0,30}\bResource\b/i.test(t)&&!g.some(x=>x.k==='res')){
+    chips.push(btn('act-res','+ Add Resource ↓',()=>jumpToSheet('add-res'),'','chip-act'));
+  }
+  if(/\blose a Memory slot\b/i.test(t)){
+    chips.push(btn('act-mslot','− Memory slot ↓',()=>jumpToSheet('slotless'),'','chip-act'));
+  }
+  if(/(?:forget|strike\s*out|lose|erase)\s+(?:(?:a|an|one|two|three|that|this|your|any|the)\s+)?(?:[a-z-]+\s+){0,3}Memor(?:y|ies)\b(?!\s+slot)|lose a Resource or Memory\b|immediately forget them\b/i.test(t)){
+    chips.push(btn('act-mem','Forget a Memory ↓',()=>jumpToSheet('mems'),'','chip-act'));
+  }else if(/lose a random Experience from a Memory|erase the first sentence of any two Memories|strike\s*out three (?:nouns|verbs) (?:from|in) .*Memor|delete the first clause of every sentence in one Memory/i.test(t)){
+    chips.push(btn('act-emem','Edit a Memory ↓',()=>jumpToSheet('mems'),'','chip-act'));
+  }
+  $('named').replaceChildren(...chips);
+}
+
+const IDEAS={skills:'What did they do every day? What are they good at that they would rather hide? How do they get their way with people? Odd, personal phrases work as well as practical abilities.',
+  res:'What do they own that someone else would want? Where do they feel safe? Who or what do they rely on? It can be as small as a keepsake or as large as an estate.'},opened={};
+const active=()=>sheet.m.filter(m=>!m.l&&!m.d),inDiary=()=>sheet.m.filter(m=>!m.l&&m.d),say=t=>{$('smsg').textContent=t;$('smsg').scrollIntoView({block:'nearest'})};
+
+let setupDone=get('nl-setup-done');
+if(!Array.isArray(setupDone)||setupDone.length!==4)setupDone=[false,false,false,false];
+
+function updateSetup(){
+  const steps=$('setupsteps')?.querySelectorAll('li');if(!steps)return;
+  const writtenM=sheet.m.filter(m=>m.x.some(x=>x.trim())).length;
+  const liveMortals=sheet.chars.filter(o=>!o.l&&!o.i).length;
+  const liveImmortals=sheet.chars.filter(o=>!o.l&&o.i).length;
+  const liveSkills=sheet.skills.filter(o=>!o.l).length;
+  const liveRes=sheet.res.filter(o=>!o.l).length+(sheet.diary?1:0);
+  const liveMarks=sheet.marks.filter(o=>!o.l).length;
+  const checks=[
+    writtenM>=1,
+    liveMortals>=3&&liveSkills>=3&&liveRes>=3,
+    writtenM>=4,
+    liveImmortals>=1&&liveMarks>=1&&writtenM>=5
+  ];
+  let changed=false;
+  steps.forEach((li,idx)=>{
+    if(checks[idx]&&!setupDone[idx]){setupDone[idx]=true;changed=true}
+    const ok=setupDone[idx];
+    li.classList.toggle('done',ok);
+    li.querySelector('.chk').textContent=ok?'✓':String(idx+1);
+  });
+  if(changed)put('nl-setup-done',setupDone);
+}
+
+function refreshAges(){
+  const turnNow=path.length||1;
+  document.querySelectorAll('.age-badge').forEach(b=>{
+    const o=sheet.chars[+b.dataset.char];
+    if(o&&!o.l&&!o.i&&Number.isInteger(o.at)){
+      const age=Math.max(0,turnNow-o.at);
+      if(age>0){
+        b.hidden=false;
+        b.className='badge age-badge'+(age>=4?' warn':'');
+        b.textContent=age>=4?`${age} turns · aging?`:`${age} ${age===1?'turn':'turns'}`;
+        return;
+      }
+    }
+    b.hidden=true;
+  });
+}
+
+function draw(){
+  const drafts={};
+  document.querySelectorAll('.add input').forEach(i=>{if(i.id&&i.value)drafts[i.id]=i.value});
+  const pick=f=>sheet.m.map((m,i)=>f(m)?memCard(m,i):null).filter(Boolean);
+  const actCount=active().length,slotsFull=actCount>=sheet.slots;
+  $('mcount').textContent=`Memories (${actCount} of ${sheet.slots} slots)`;
+  $('mwarn').hidden=!slotsFull;
+  if(slotsFull)$('mwarn').textContent='All Memory slots are full. Forget a Memory or move one to a Diary before starting a new one.';
+  $('mems').replaceChildren(...pick(m=>!m.l&&!m.d));$('newmem').disabled=slotsFull;
+  $('slotless').disabled=sheet.slots<1||slotsFull;
+  $('lostmems').replaceChildren(...pick(m=>m.l));$('lostbox').hidden=!sheet.m.some(m=>m.l);
+  const dLen=inDiary().length;
+  $('dcount').textContent=sheet.diary?`Diary (${dLen} of 4 Memories${dLen>=4?' · Full':''})`:'Diary';
+  if(sheet.diary){
+    const r=el('div',{className:'it'},field('input','dname',sheet.diary,'t','Diary description'),btn('dlose','Lose Diary',loseDiary));
+    $('diary').replaceChildren(r,...pick(m=>!m.l&&m.d));
+  }else $('diary').replaceChildren(adder('dnew','What does it look like?','Create Diary',t=>act(()=>sheet.diary={t},'Diary created. It counts as a Resource.')));
+
+  $('lists').replaceChildren(...LISTS.map(([k,name,ph])=>{
+    const b=el('div',{id:'sec-'+k}),live=sheet[k].filter(o=>!o.l).length+(k==='res'&&sheet.diary?1:0),h=el('div',{className:'head'},el('h3',{textContent:`${name} (${live})`}));
+    if(k==='chars'&&sheet.chars.some(o=>!o.l&&!o.i))h.append(btn('allm','Strike all mortals',()=>act(()=>sheet.chars.forEach(o=>{if(!o.i)o.l=1}))));
+    b.append(h);
+    // Synced Diary row inside Resources
+    if(k==='res'&&sheet.diary){
+      const dr=el('div',{className:'it diary-link'},
+        el('span',{className:'badge diary-tag',textContent:'Diary'}),
+        el('span',{className:'dtitle',textContent:sheet.diary.t||'Unnamed Diary'}),
+        btn('res-dlose','Lose Diary',loseDiary,'Lose Diary and the Memories inside it'));
+      b.append(dr);
+    }
+    sheet[k].forEach((o,i)=>{const id=k+i,row=el('div',{className:'it'+(o.l?' lost':'')});
+      if(k==='skills')row.append(el('input',{type:'checkbox',id:id+'c',checked:!!o.c,disabled:!!o.l,aria:'Checked: '+o.t,onchange:e=>{const v=e.target.checked;act(()=>o.c=v?1:0)}}));
+      row.append(field('input',id+'t',o,'t',name+' '+(i+1),()=>{
+        if(!o.t.trim()){deferRemove(()=>{const idx=sheet[k].indexOf(o);if(idx!==-1&&!o.t.trim()){sheet[k].splice(idx,1);return true}return false})}
+      }));
+      if(k==='chars'){
+        const ab=el('span',{className:'badge age-badge',hidden:true,title:'Mortals usually die of old age after 4–5 prompts'});
+        ab.dataset.char=String(i);
+        row.append(ab);
+        row.append(btn(id+'i',o.i?'Immortal':'Mortal',()=>act(()=>o.i=o.i?0:1),`${o.t} is ${o.i?'immortal':'mortal'}. Switch`));
+      }
+      if(k==='res')row.append(btn(id+'s',o.s?'Fixed':'Portable',()=>act(()=>o.s=o.s?0:1),`${o.t} is ${o.s?'fixed in place':'portable'}. Switch`));
+      row.append(btn(id+'l',o.l?'Restore':'Strike',()=>act(()=>o.l=o.l?0:1),(o.l?'Restore ':'Strike ')+o.t));b.append(row)});
+    b.append(adder('add-'+k,ph,'Add',t=>act(()=>sheet[k].push(k==='chars'?{t,at:path.length||1}:{t}))));
+    if(IDEAS[k]){const d=el('details',{className:'idea',open:!!opened[k],ontoggle(){opened[k]=d.open}},el('summary',{textContent:'Stuck for an idea?'}),el('p',{textContent:IDEAS[k]}));b.append(d)}
+    return b}));
+  for(const [id,val] of Object.entries(drafts)){const inp=$(id);if(inp)inp.value=val}
+  refreshAges();
+  named();
+  updateSetup();
+  $('sundo').disabled=!back.length}
+
+function adder(id,ph,label,fn){const i=el('input',{type:'text',id,placeholder:ph,aria:ph}),f=el('form',{className:'add'},i,el('button',{textContent:label}));
+  f.onsubmit=e=>{e.preventDefault();const t=i.value.trim();if(t){i.value='';fn(t);$(id)?.focus()}};return f}
+$('newmem').onclick=()=>{act(()=>sheet.m.push({t:'',x:['']}));$(`m${sheet.m.length-1}t`)?.focus()};
+$('slotmore').onclick=()=>act(()=>sheet.slots++);$('slotless').onclick=()=>act(()=>sheet.slots--);
+$('sundo').onclick=()=>{if(!back.length)return;sheet=JSON.parse(back.pop());keep();draw();say('Undone.')};
+const b64=t=>btoa(Array.from(new TextEncoder().encode(t),c=>String.fromCharCode(c)).join('')),un64=t=>new TextDecoder().decode(Uint8Array.from(atob(t),c=>c.charCodeAt(0)));
+const code=()=>{$('code').value=path.map(t=>[t.p,t.e,t.want||0,t.a||0,t.b||0].join('.')).join('-')+'~'+b64(JSON.stringify(sheet))+(Object.keys(mix).length?'~'+Object.entries(mix).map(x=>x.join('.')).join('-'):'')};
+
+/* ---------- playing ---------- */
+const save=()=>put('nl-path',path),cur=()=>path[path.length-1],used=p=>path.filter(t=>t.p===p).length;
+const over80=()=>cur().p>80,says=()=>!over80()&&/game is over/i.test(deck(cur().p)[cur().e]||'');
+let pendingJump=null;
+function clearMapAsk(){
+  pendingJump=null;
+  $('roadask').hidden=true;
+  $('road').querySelectorAll('.pick-sq').forEach(b=>b.classList.remove('pick-sq'));
+}
+function askMapJump(p,btnEl){
+  if(pendingJump===p){clearMapAsk();land(p,{});return}
+  clearMapAsk();
+  pendingJump=p;
+  btnEl.classList.add('pick-sq');
+  const u=used(p),mx=deck(p).length;
+  $('roadask-txt').textContent=`Jump to Prompt ${p} (visited ${u}/${mx}${p>=72?' · ending':''})?`;
+  $('roadask').hidden=false;
+}
+$('roadask-go').onclick=()=>{if(pendingJump!==null){const p=pendingJump;clearMapAsk();land(p,{})}};
+$('roadask-no').onclick=clearMapAsk;
+
+function land(p,extra){clearMapAsk();p=Math.min(80,Math.max(1,p));const want=p;
+  while(p<=80&&used(p)>=deck(p).length)p++;
+  path.push({p,e:p>80?0:used(p),want,...extra});save();$('sideres').textContent='';show();
+  $('pn').scrollIntoView({block:'nearest'})}
+const move=(a,b)=>land(cur().p+a-b,{a,b}),die=n=>{const m=2**32-2**32%n;let v;do v=crypto.getRandomValues(new Uint32Array(1))[0];while(v>=m);return v%n+1};
+
+function howText(t){if(!t.want)return'';
+  let s=t.a?`Rolled d10 (${t.a}) − d6 (${t.b}) = ${t.a-t.b>0?'+':t.a<t.b?'−':''}${Math.abs(t.a-t.b)}.`:'Went there directly.';
+  if(t.p!==t.want)s+=` Prompt ${t.want} is used up, so you slide on to ${t.p>80?'the end':`Prompt ${t.p}`}.`;return s}
+
+function renderHow(t){
+  const box=$('how');box.replaceChildren();
+  if(!t.want)return;
+  if(t.a){
+    const diff=t.a-t.b,sign=diff>0?'+':diff<0?'−':'';
+    const rb=el('span',{className:'rollbox'},
+      el('span',{className:'soft',textContent:'d10'}),
+      el('span',{className:'die',textContent:String(t.a)}),
+      el('span',{textContent:'−'}),
+      el('span',{className:'soft',textContent:'d6'}),
+      el('span',{className:'die',textContent:String(t.b)}),
+      el('span',{textContent:'='}),
+      el('span',{className:'die res',textContent:sign+Math.abs(diff)}),
+      el('span',{className:'soft',textContent:`→ ${t.p>80?'End':`Prompt ${t.p}`}`})
+    );
+    box.append(rb);
+    if(t.p!==t.want)box.append(el('span',{style:'margin-left:8px',textContent:`(Prompt ${t.want} was used up — slid forward)`}));
+  }else{
+    box.textContent=howText(t);
+  }
+}
+
+function renderPromptText(txt,hardOver){
+  const box=$('text');box.replaceChildren();
+  const re=/\b(Prompt\s+(\d{1,2}))\b/gi;
+  let last=0,m;
+  while((m=re.exec(txt))!==null){
+    const n=+m[2];
+    if(n>=1&&n<=80){
+      if(m.index>last)box.append(document.createTextNode(txt.slice(last,m.index)));
+      const b=el('button',{type:'button',className:'plink',textContent:m[1]+' →',aria:`Jump to Prompt ${n}`,disabled:hardOver,onclick:()=>land(n,{})});
+      box.append(b);
+      last=re.lastIndex;
+    }
+  }
+  if(last<txt.length)box.append(document.createTextNode(txt.slice(last)));
+}
+
+let setupDismissed=!!get('nl-setup-hide');
+$('setuphide').onclick=()=>{setupDismissed=true;put('nl-setup-hide',1);$('setup').open=false};
+
+function show(){
+  const on=!!(prompts&&path.length);$('start').hidden=on;$('play').hidden=!on;if(!on)return;
+  clearMapAsk();
+  const c=cur(),n=path.length,alt=c.p in mix,endByText=says()&&!alt,hardOver=over80()||endByText,softOver=!hardOver&&says(),tot=c.p>80?0:deck(c.p).length;
+  const ptitle=c.p>80?'No prompts left':'Prompt '+c.p;
+  const vlabel=c.p>80?'':`Journal entry ${n}${tot>1?` · visit ${c.e+1} of ${tot}`:''}${alt?' · alternate':''}`;
+  $('pn').textContent=ptitle;
+  $('visit').textContent=vlabel;
+  const ptext=c.p>80?'You have passed the last prompt. Write the ending yourself.':deck(c.p)[c.e]||'This entry is not in the book file you loaded.';
+  renderPromptText(ptext,hardOver);
+  $('striptitle').textContent=c.p>80?ptitle:`${ptitle}${tot>1?` (${c.e+1}/${tot})`:''}${alt?' · alt':''}`;
+  $('striptext').textContent=ptext;
+  renderHow(c);
+  if(over80()){
+    $('endwarn').hidden=false;$('endwarn').textContent='You have reached the end of the prompts. Write your finale and export your chronicle below.';
+  }else if(endByText){
+    $('endwarn').hidden=false;$('endwarn').textContent='Your story ends here. Write your finale, export your chronicle below, or press Undo to step back.';
+  }else if(softOver){
+    $('endwarn').hidden=false;$('endwarn').textContent='This alternate prompt may end your story. If it does, stop here and export your chronicle; if you survive or a roll spares you, roll on.';
+  }else{$('endwarn').hidden=true}
+  $('roll').disabled=hardOver;$('undo').disabled=n<2;
+  for(const f of['own','jump'])for(const b of $(f).querySelectorAll('button'))b.disabled=hardOver;
+
+  // Interactive Road Map
+  $('road').replaceChildren(...prompts.map((_,i)=>{
+    const p=i+1,u=used(p),mx=deck(p).length,isEnd=p>=72,isAlt=p in mix;
+    const tip=`Prompt ${p} · visited ${u}/${mx}${isEnd?' · endgame':''}${isAlt?' · alternate':''}`;
+    const sq=el('button',{
+      type:'button',
+      className:`v${Math.min(3,u)}${p===c.p?' now':''}${isEnd?' end':''}${isAlt?' alt':''}`,
+      title:tip,
+      aria:tip+(hardOver?'':'. Tap to select jump target'),
+      disabled:hardOver
+    });
+    sq.onclick=()=>askMapJump(p,sq);
+    return sq;
+  }));
+  $('roadcap').textContent=`${new Set(path.filter(t=>t.p<=80).map(t=>t.p)).size} of 80 prompts visited · tap a square to jump (prompts 72–80 underlined are endings)`;
+  $('log').replaceChildren(...path.map((t,i)=>{const l=document.createElement('li');l.textContent=`Entry ${i+1}: ${t.p>80?'past the last prompt':`prompt ${t.p}, visit ${t.e+1}`}. ${howText(t)}`;return l}).reverse());
+  refreshAges();
+  code();named();
+  if(n===1&&!setupDismissed)$('setup').open=true;
+  const k=(n-1)%16/16*2;$('moonshade').style.transform=`translateX(${k<1?-k*104:(2-k)*104}px)`}
+
+$('roll').onclick=()=>move(die(10),die(6));
+$('undo').onclick=()=>{clearMapAsk();path.pop();save();$('sideres').textContent='';show()};
+$('rd10').onclick=()=>{$('sideres').textContent=`Side roll d10 → ${die(10)}`};
+$('rd6').onclick=()=>{$('sideres').textContent=`Side roll d6 → ${die(6)}`};
+$('own').onsubmit=e=>{e.preventDefault();move(+$('d10').value,+$('d6').value);e.target.reset()};
+$('jump').onsubmit=e=>{e.preventDefault();land(+$('to').value,{});e.target.reset()};
+
+/* ---------- save validation ---------- */
+function validateMix(mx){
+  if(!mx||typeof mx!=='object'||Array.isArray(mx))return'The alternate-prompt data in this save is invalid.';
+  const entries=Object.entries(mx);
+  if(entries.length&&!alts.length)return'This save uses alternate prompts. Press Read the book again, choose your .txt, then load the save.';
+  for(const [k,i] of entries){
+    if(!/^\d+$/.test(k)||+k<1||+k>80||!Number.isInteger(i)||i<0||!alts[i])return'The alternate-prompt data in this save is invalid.';
+  }
+  return null;
+}
+function validatePath(arr,mx){
+  if(!Array.isArray(arr)||!arr.length)return null;
+  const out=[];
+  for(const t of arr){
+    if(!t||typeof t!=='object')return null;
+    if(!Number.isInteger(t.p)||t.p<1||t.p>81||!Number.isInteger(t.e)||t.e<0)return null;
+    if(t.p<=80&&!(deckFor(t.p,mx)&&deckFor(t.p,mx)[t.e]))return null;
+    if(t.want!==undefined&&(!Number.isInteger(t.want)||t.want<0||t.want>80))return null;
+    if(t.a!==undefined&&(!Number.isInteger(t.a)||!Number.isInteger(t.b)))return null;
+    out.push({p:t.p,e:t.e,...(t.want&&{want:t.want}),...(t.a&&{a:t.a,b:t.b})});
+  }
+  return out;
+}
+
+/* ---------- recover damaged stored saves ---------- */
+// Keeps every step up to the first one that can't be read, and stores the original first
+function recover(raw){
+  const badMix=validateMix(mix),list=Array.isArray(raw)?raw:[];
+  if(!badMix&&validatePath(list,mix)){path=validatePath(list,mix);return}
+  if((raw==null||Array.isArray(raw)&&!raw.length)&&!badMix){path=[{p:1,e:0}];return}
+  put('nl-path-backup',{when:new Date().toISOString(),path:raw,mix});
+  if(badMix){mix={};put('nl-mix',mix)}
+  let n=0;while(n<list.length&&validatePath([list[n]],mix))n++;
+  path=n?validatePath(list.slice(0,n),mix):[{p:1,e:0}];save();
+  const parts=[];
+  if(badMix)parts.push('The alternate prompts for this game could not be read, so the regular ones are back.');
+  if(n<list.length||raw!=null&&!Array.isArray(raw))parts.push(n?`Part of your saved path could not be read. You are back at journal entry ${n} of ${list.length}.`:'Your saved path could not be read, so you are back at Prompt 1.');
+  $('rectext').textContent=parts.join(' ')+' Your character sheet is unchanged, and a copy of the old path is kept in this browser.';
+  $('recmsg').hidden=false;
+}
+if(prompts)recover(stored('nl-path'));
+$('recok').onclick=()=>{$('recmsg').hidden=true};
+
+/* ---------- export, print & backup ---------- */
+const hosted=!!self.claude?.use;let saver=null;
+if(hosted){
+  $('printbtn').hidden=true;$('expmd').hidden=$('dljson').hidden=true;
+  self.claude.use('downloads').then(d=>{if(d){saver=d;$('expmd').hidden=$('dljson').hidden=false}}).catch(()=>{});
+}
+async function download(name,content,type,done){
+  if(hosted){
+    try{await saver.save({filename:name,data:new Blob([content],{type})});$('cmsg').textContent=done}
+    catch{$('cmsg').textContent='The file was not saved. You can copy the save code instead.'}
+    return;
+  }
+  const a=document.createElement('a'),url=URL.createObjectURL(new Blob([content],{type}));
+  $('cmsg').textContent=done;a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('expmd').onclick=()=>{
+  const lines=['# Night Ledger — Vampire Chronicle',''];
+  lines.push('## Memories');
+  const actM=active();
+  if(!actM.length)lines.push('_None_','');
+  else actM.forEach((m,i)=>{lines.push(`### ${m.t||'Memory '+(i+1)}`);m.x.forEach(x=>lines.push(`- ${x}`));lines.push('')});
+  if(sheet.diary){
+    lines.push(`## Diary: ${sheet.diary.t||'Unnamed'}`);
+    const dm=inDiary();
+    if(!dm.length)lines.push('_Empty_','');
+    else dm.forEach((m,i)=>{lines.push(`### ${m.t||'Diary Memory '+(i+1)}`);m.x.forEach(x=>lines.push(`- ${x}`));lines.push('')});
+  }
+  const lostM=sheet.m.filter(m=>m.l);
+  if(lostM.length){
+    lines.push('## Forgotten Memories');
+    lostM.forEach((m,i)=>{lines.push(`### ~~${m.t||'Memory '+(i+1)}~~`);m.x.forEach(x=>lines.push(`- ~~${x}~~`));lines.push('')});
+  }
+  LISTS.forEach(([k,name])=>{
+    lines.push(`## ${name}`);
+    if(k==='res'&&sheet.diary)lines.push(`- Diary: ${sheet.diary.t} (Diary)`);
+    if(!sheet[k].length&&!(k==='res'&&sheet.diary))lines.push('_None_');
+    else sheet[k].forEach(o=>{
+      const tags=[];
+      if(k==='skills'&&o.c)tags.push('Checked');
+      if(k==='chars')tags.push(o.i?'Immortal':'Mortal');
+      if(k==='res'&&o.s)tags.push('Fixed');
+      const label=o.l?`~~${o.t}~~`:o.t;
+      lines.push(`- ${label}${tags.length?' ('+tags.join(', ')+')':''}`);
+    });
+    lines.push('');
+  });
+  lines.push('## Path So Far');
+  path.forEach((t,i)=>lines.push(`${i+1}. ${t.p>80?'Past the last prompt':`Prompt ${t.p} (visit ${t.e+1})`} ${howText(t)}`.trim()));
+  download('night-ledger-chronicle.md',lines.join('\n'),'text/markdown;charset=utf-8','Exported chronicle as Markdown.');
+};
+
+let printPrev=null;
+function prepPrint(){
+  if(printPrev)return;
+  const log=$('printlog'),lost=$('lostbox');
+  printPrev=[log.open,lost.open];
+  log.open=true;
+  if(!lost.hidden)lost.open=true;
+}
+function afterPrint(){
+  if(!printPrev)return;
+  $('printlog').open=printPrev[0];
+  $('lostbox').open=printPrev[1];
+  printPrev=null;
+}
+window.addEventListener('beforeprint',prepPrint);
+window.addEventListener('afterprint',afterPrint);
+$('printbtn').onclick=()=>{prepPrint();window.print();afterPrint()};
+
+$('dljson').onclick=()=>{
+  download('night-ledger-save.json',JSON.stringify({v:1,path,sheet,mix},null,2),'application/json','Downloaded JSON save backup.');
+};
+$('upjson').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const data=JSON.parse(await f.text());
+    if(!data||typeof data!=='object')throw Error('Invalid save file.');
+    const mx=data.mix===undefined?{}:data.mix;
+    const mixErr=validateMix(mx);
+    if(mixErr)throw Error(mixErr);
+    if(!good(data.sheet))throw Error('The character sheet in this save file is invalid.');
+    const cleanPath=validatePath(data.path,mx);
+    if(!cleanPath)throw Error('The path in this save file is incomplete or invalid.');
+    mix=mx;put('nl-mix',mix);
+    path=cleanPath;save();
+    act(()=>sheet=data.sheet);
+    show();$('cmsg').textContent='Save file loaded.';
+  }catch(err){$('cmsg').textContent=err.message||'Could not load that JSON file.'}
+  e.target.value='';
+};
+
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('code').value);$('cmsg').textContent='Copied.'}catch{$('code').select();$('cmsg').textContent='Select the code and copy it.'}};
+$('restore').onclick=()=>{
+  const raw=$('code').value.trim();if(!raw){$('cmsg').textContent='Paste a save code first.';return}
+  const [a0,b0,c0]=raw.split('~');
+  const mx=c0?Object.fromEntries(c0.split('-').map(s=>s.split('.').map(Number))):{};
+  const mixErr=validateMix(mx);
+  if(mixErr){$('cmsg').textContent=mixErr;return}
+  const v=a0.split('-').map(s=>s.split('.').map(Number));
+  if(!v.length||!v.every(t=>t.length===5&&t.every(Number.isInteger))){$('cmsg').textContent='That code is incomplete or has a mistake in it.';return}
+  const cleanPath=validatePath(v.map(([p,e,want,a,b])=>({p,e,...(want&&{want}),...(a&&{a,b})})),mx);
+  if(!cleanPath){$('cmsg').textContent='That code is incomplete or has a mistake in it.';return}
+  let sh=null;if(b0)try{sh=JSON.parse(un64(b0))}catch{}
+  if(b0&&!good(sh)){$('cmsg').textContent='The character sheet part of that code is incomplete.';return}
+  mix=mx;put('nl-mix',mix);
+  path=cleanPath;save();
+  if(sh)act(()=>sheet=sh);else draw();
+  show();$('cmsg').textContent='Loaded.';
+};
+$('new').onclick=()=>{$('ask').hidden=false;$('many').disabled=!alts.length;if(!alts.length)$('many').value='0';
+  $('altnote').textContent=alts.length?`${alts.length} alternates found in your .txt. They take the place of random prompts. The first prompt and the endings, 72 to 80, stay as they are.`:'No Appendix One alternates were found in this .txt file.';$('yes').focus()};$('no').onclick=()=>{$('ask').hidden=true};
+const shuffle=a=>{for(let i=a.length;i>1;){const j=die(i--)-1;[a[i],a[j]]=[a[j],a[i]]}return a};
+$('yes').onclick=()=>{const k=+$('many').value,w=shuffle(alts.map((_,i)=>i));mix=Object.fromEntries(shuffle(Array.from({length:70},(_,i)=>i+2)).slice(0,k).map((p,i)=>[p,w[i]]).filter(x=>x[1]!==undefined));put('nl-mix',mix);
+  document.querySelectorAll('.add input').forEach(i=>{i.value=''});
+  path=[{p:1,e:0}];sheet=blank();back.length=0;setupDismissed=false;put('nl-setup-hide',0);setupDone=[false,false,false,false];put('nl-setup-done',setupDone);keep();draw();$('ask').hidden=true;save();show();scrollTo(0,0)};
+$('reload').onclick=()=>{$('play').hidden=true;$('start').hidden=false;scrollTo(0,0)};
+draw();show();
+}</script></body></html>
